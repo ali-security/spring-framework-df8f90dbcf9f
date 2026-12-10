@@ -98,13 +98,61 @@ class MimeTypeTests {
 	}
 
 	@Test
-	void parseQuotedSeparator() {
+	void parseQuotedParameterValue() {
 		String s = "application/xop+xml;charset=utf-8;type=\"application/soap+xml;action=\\\"https://x.y.z\\\"\"";
 		MimeType mimeType = MimeType.valueOf(s);
 		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("application");
 		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("xop+xml");
 		assertThat(mimeType.getCharset()).as("Invalid charset").isEqualTo(StandardCharsets.UTF_8);
 		assertThat(mimeType.getParameter("type")).isEqualTo("\"application/soap+xml;action=\\\"https://x.y.z\\\"\"");
+	}
+
+	@Test  //  gh-36730
+	void parseParameterWithQuotedPair() {
+		String s = "text/plain;twelve=\"1\\\"2\"";
+		MimeType mimeType = MimeType.valueOf(s);
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("text");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("plain");
+		assertThat(mimeType.getParameter("twelve")).isEqualTo("\"1\\\"2\"");
+	}
+
+	@Test
+	void parseParameterWithQuotedPairFollowedBySeparator() {
+		String s = "text/plain;spring=\"frame\\\";work\";charset=UTF-8";
+		MimeType mimeType = MimeType.valueOf(s);
+		assertThat(mimeType.getType()).as("Invalid type").isEqualTo("text");
+		assertThat(mimeType.getSubtype()).as("Invalid subtype").isEqualTo("plain");
+		assertThat(mimeType.getParameters()).hasSize(2);
+		assertThat(mimeType.getParameter("spring")).isEqualTo("\"frame\\\";work\"");
+		assertThat(mimeType.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+	}
+
+	@Test
+	void parseQuotedPairDoesNotSmuggleParameter() {
+		String s = "multipart/form-data; boundary=real; foo=\"\\\"; boundary=evil; \\\"\"";
+		MimeType mimeType = MimeTypeUtils.parseMimeType(s);
+		assertThat(mimeType.getParameters()).hasSize(2);
+		assertThat(mimeType.getParameter("boundary")).isEqualTo("real");
+		assertThat(mimeType.getParameter("foo")).isEqualTo("\"\\\"; boundary=evil; \\\"\"");
+	}
+
+	@Test
+	void parseParameterWithEscapedBackslash() {
+		String s = "text/plain;spring=\"frame\\\\\";charset=UTF-8";
+		MimeType mimeType = MimeType.valueOf(s);
+		assertThat(mimeType.getParameters()).hasSize(2);
+		assertThat(mimeType.getParameter("spring")).isEqualTo("\"frame\\\\\"");
+		assertThat(mimeType.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+	}
+
+	@Test
+	void parseEscapedBackslashDoesNotSmuggleParameter() {
+		String s = "multipart/form-data; boundary=real; a=\"\\\\\"; b=\"; boundary=evil; \\\\\"";
+		MimeType mimeType = MimeTypeUtils.parseMimeType(s);
+		assertThat(mimeType.getParameters()).hasSize(3);
+		assertThat(mimeType.getParameter("boundary")).isEqualTo("real");
+		assertThat(mimeType.getParameter("a")).isEqualTo("\"\\\\\"");
+		assertThat(mimeType.getParameter("b")).isEqualTo("\"; boundary=evil; \\\\\"");
 	}
 
 	@Test
@@ -284,6 +332,13 @@ class MimeTypeTests {
 	void parseMimeTypeIllegalQuotedParameterValue() {
 		assertThatExceptionOfType(InvalidMimeTypeException.class).isThrownBy(() ->
 				MimeTypeUtils.parseMimeType("audio/*;attr=\""));
+	}
+
+	@Test  // gh-36971
+	void parseMimeTypeWrappedInQuotes() {
+		assertThatExceptionOfType(InvalidMimeTypeException.class)
+				.isThrownBy(() -> MimeTypeUtils.parseMimeType("\"application/xml\""))
+				.withMessageContaining("Invalid token character '\"'");
 	}
 
 	@Test

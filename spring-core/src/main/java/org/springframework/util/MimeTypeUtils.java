@@ -197,7 +197,7 @@ public abstract class MimeTypeUtils {
 
 	/**
 	 * Parse the given String into a single {@code MimeType}.
-	 * Recently parsed {@code MimeType} are cached for further retrieval.
+	 * <p>Recently parsed {@code MimeType} values are cached for future retrieval.
 	 * @param mimeType the string to parse
 	 * @return the mime type
 	 * @throws InvalidMimeTypeException if the string cannot be parsed
@@ -248,7 +248,7 @@ public abstract class MimeTypeUtils {
 						break;
 					}
 				}
-				else if (ch == '"') {
+				else if (ch == '"' && !isEscaped(mimeType, nextIndex)) {
 					quoted = !quoted;
 				}
 				nextIndex++;
@@ -278,6 +278,18 @@ public abstract class MimeTypeUtils {
 		catch (IllegalArgumentException ex) {
 			throw new InvalidMimeTypeException(mimeType, ex.getMessage());
 		}
+	}
+
+	/**
+	 * Determine whether the character at the given index is escaped as part of
+	 * a quoted-pair, i.e. preceded by an odd number of consecutive backslashes.
+	 */
+	private static boolean isEscaped(String value, int index) {
+		int backslashes = 0;
+		for (int i = index - 1; i >= 0 && value.charAt(i) == '\\'; i--) {
+			backslashes++;
+		}
+		return (backslashes % 2 != 0);
 	}
 
 	/**
